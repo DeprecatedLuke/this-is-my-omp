@@ -11,7 +11,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { EditTool } from "@oh-my-pi/pi-coding-agent/edit";
 import { InternalUrlRouter } from "@oh-my-pi/pi-coding-agent/internal-urls";
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
-import { computeFileHash } from "@oh-my-pi/pi-tui/tools/hashline-format";
+import { hashlineFileHash as computeFileHash } from "@oh-my-pi/pi-natives";
 import { getKnowledgeRoot } from "../src/knowledge-index";
 import { KnowledgeProtocolHandler } from "../src/protocol";
 
@@ -72,7 +72,7 @@ describe("edit tool knowledge:// support", () => {
 	/** Resolve the live knowledge content and build a hashline op that replaces its body line. */
 	async function buildEditInput(): Promise<string> {
 		const resource = await InternalUrlRouter.instance().resolve(`knowledge://${KNOWLEDGE_FILE}`, { cwd: tempDir });
-		const tag = computeFileHash(resource.content);
+		const tag = computeFileHash(resource.content.toString());
 		return `[knowledge://${KNOWLEDGE_FILE}#${tag}]\nPUT 7.=7:\n+- Edited durable fact.`;
 	}
 

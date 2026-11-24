@@ -1,8 +1,9 @@
-import { beforeAll, describe, expect, test } from "bun:test";
-import * as themeModule from "@oh-my-pi/pi-tui/theme";
+import { describe, expect, test } from "bun:test";
+import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
 import {
 	type CardSpec,
 	collapsedList,
+	type ExtensionRows,
 	errorCard,
 	headerLine,
 	keyValueRows,
@@ -11,18 +12,12 @@ import {
 	sanitize,
 	severityTone,
 	statusTone,
+	type Theme,
 	toolCard,
 	toolHeader,
 } from "@this-is-my-omp/render";
 
-let uiTheme: themeModule.Theme;
-
-beforeAll(async () => {
-	await themeModule.initTheme(false, undefined, undefined, "dark", "light");
-	const loaded = await themeModule.getThemeByName("dark");
-	if (!loaded) throw new Error("dark test theme is unavailable");
-	uiTheme = loaded;
-});
+const uiTheme: Theme = loadThemeSync("dark");
 
 const WIDTHS = [16, 24, 40, 80];
 
@@ -31,8 +26,8 @@ function cells(row: string): number {
 	return Bun.stringWidth(Bun.stripANSI(row));
 }
 
-function renderLines(component: { render(width: number): readonly string[] }, width: number): string[] {
-	return component.render(width).map(row => row);
+function renderLines(component: ExtensionRows, width: number): string[] {
+	return [...component.render(width)];
 }
 
 const sampleCard: CardSpec = {
@@ -105,6 +100,19 @@ describe("sanitization", () => {
 		}
 	});
 
+	test("card rows keep SGR styling but drop other escape sequences", () => {
+		const body = [
+			"\x1b[31mred\x1b[0m \x1b[2Jcleared\x1b]0;title\x07 \x1b]8;;http://x\x1b\\link\x1bc tail \x1b]0;unterminated",
+		];
+		const rows = renderLines(toolCard(uiTheme, { header: { tool: "Issues" }, body }), 80);
+		const row = rows[1]!;
+		expect(row).toContain("\x1b[31mred");
+		expect(row).not.toContain("\x1b[2J");
+		expect(row).not.toContain("\x1b]");
+		expect(row).not.toContain("\x1bc");
+		expect(Bun.stripANSI(row)).toContain("red cleared link tail");
+	});
+
 	test("header text collapses embedded newlines onto one row", () => {
 		const header = toolHeader(uiTheme, { tool: "Issues", title: "multi\nline\r\ntitle" });
 		expect(Bun.stripANSI(header)).not.toContain("\n");
@@ -136,7 +144,7 @@ describe("collapsedList", () => {
 	test("a list within the limit has no footer and closes its branch", () => {
 		const rows = collapsedList(["only"], item => item, { expanded: false, limit: 3, noun: "issue", theme: uiTheme });
 		expect(rows).toHaveLength(1);
-		expect(Bun.stripANSI(rows[0]!)).toContain(uiTheme.tree.last);
+		expect(Bun.stripANSI(rows[0]!)).toContain(uiTheme.symbols.symbol("tree.last"));
 	});
 
 	test("multi-line items continue under the branch gutter", () => {

@@ -19,7 +19,7 @@ import { loadEntriesFromFile } from "@oh-my-pi/pi-coding-agent/session/session-l
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { migrateSessionEntries } from "@oh-my-pi/pi-coding-agent/session/session-migrations";
 import { buildSystemPrompt } from "@oh-my-pi/pi-coding-agent/system-prompt";
-import { shortenPath } from "@oh-my-pi/pi-tui/render/render-utils";
+import { shortenPath } from "@oh-my-pi/pi-coding-agent/utils/render-utils";
 import { isEnoent, logger, prompt } from "@oh-my-pi/pi-utils";
 import { type RunSessionKnowledgeAgentResult, runSessionKnowledgeAgent } from "./agent-pass";
 import { fingerprintKnowledgeRoot, getKnowledgeRoot, normalizeKnowledgePath } from "./knowledge-index";

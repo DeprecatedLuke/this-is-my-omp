@@ -15,6 +15,7 @@
 import type { BeforeAgentStartEventResult, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { InternalUrlRouter } from "@oh-my-pi/pi-coding-agent/internal-urls";
 import { subprocessToolRegistry } from "@oh-my-pi/pi-coding-agent/task/subprocess-tool-registry";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { boardSection, filedIssuesSection } from "./catalogue";
 import { takeReplies } from "./delivery";
 import {
@@ -343,8 +344,8 @@ export default function issuesPlugin(pi: ExtensionAPI): void {
 			if (details?.op !== "add") return undefined;
 			return details;
 		},
-		renderInline: (data, theme) => renderFiledIssueInline(data, theme),
-		renderFinal: (allData, theme, expanded) => renderFiledIssuesFinal(allData, theme, expanded),
+		inline: data => renderFiledIssueInline(data, currentTheme()),
+		final: (allData, expanded) => renderFiledIssuesFinal(allData, currentTheme(), expanded),
 	});
 
 	// Reminders are per prompt: a fresh prompt (or session) gets the full budget

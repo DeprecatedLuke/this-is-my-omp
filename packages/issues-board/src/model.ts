@@ -9,7 +9,7 @@
  * and the grouping cannot drift.
  */
 
-import type { ThemeColor } from "@oh-my-pi/pi-tui/theme";
+import type { ForegroundKey } from "@oh-my-pi/pi-tui/theme/schema";
 import { getPluginsLockfile, getProjectPluginOverridesPath } from "@oh-my-pi/pi-utils";
 import { claimIsStale, claimOwner, listReplies, type PendingReply, type SeenState } from "omp-issues/src/inbox";
 import type { IssueMove, IssueRecord, IssueSeverity, IssueStatus } from "omp-issues/src/store";
@@ -95,7 +95,7 @@ export function stateLabel(record: IssueRecord, group: ListGroupId): string {
 }
 
 /** Colour of a state, shared by the row chips and the footer's state keys. */
-export function stateIdTone(state: BoardStateId): ThemeColor {
+export function stateIdTone(state: BoardStateId): ForegroundKey {
 	switch (state) {
 		case "needs-you":
 			return "error";
@@ -115,7 +115,7 @@ export function stateIdTone(state: BoardStateId): ThemeColor {
 }
 
 /** Chip colour: every state its own hue; attention states are warm, settled ones recede. */
-export function stateTone(record: IssueRecord, group: ListGroupId): ThemeColor {
+export function stateTone(record: IssueRecord, group: ListGroupId): ForegroundKey {
 	if (group === "finished") return "warning";
 	if (group === "done") return record.frontmatter.status === "fixed" ? "toolDiffAdded" : "muted";
 	return stateIdTone(stateOf(record));
@@ -170,7 +170,7 @@ export function stateGlyph(record: IssueRecord, group: ListGroupId): string {
 }
 
 /** Group header colour: Active and Finished pull the eye, Awaiting deploy matches its chip, Done recedes. */
-export function groupTone(group: ListGroupId): ThemeColor {
+export function groupTone(group: ListGroupId): ForegroundKey {
 	switch (group) {
 		case "active":
 			return "accent";
@@ -183,7 +183,7 @@ export function groupTone(group: ListGroupId): ThemeColor {
 	}
 }
 
-const CATEGORY_TONES: readonly ThemeColor[] = [
+const CATEGORY_TONES: readonly ForegroundKey[] = [
 	"syntaxKeyword",
 	"syntaxFunction",
 	"syntaxString",
@@ -195,7 +195,7 @@ const CATEGORY_TONES: readonly ThemeColor[] = [
 ];
 
 /** A stable colour per category name, so the same category reads the same everywhere. */
-export function categoryTone(category: string): ThemeColor {
+export function categoryTone(category: string): ForegroundKey {
 	let hash = 0;
 	for (let i = 0; i < category.length; i++) hash = (hash * 31 + category.charCodeAt(i)) >>> 0;
 	return CATEGORY_TONES[hash % CATEGORY_TONES.length]!;

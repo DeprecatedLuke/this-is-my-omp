@@ -8,14 +8,13 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { Component } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
-import { createTheme, getBuiltinThemes } from "@oh-my-pi/pi-tui/theme/loader";
+import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
+import type { ExtensionRows } from "@this-is-my-omp/render";
 import { renderFiledIssueInline, renderFiledIssuesFinal, renderIssuesCall, renderIssuesResult } from "../src/render";
 import { type IssuesToolDetails, runIssuesOp } from "../src/tool";
 
 const WIDTH = 100;
-const theme: Theme = createTheme(getBuiltinThemes().dark!, { mode: "truecolor" });
+const theme = loadThemeSync("dark");
 
 let tempDir: string;
 
@@ -27,13 +26,18 @@ afterEach(async () => {
 	await fs.rm(tempDir, { recursive: true, force: true });
 });
 
-function render(component: Component): string[] {
+function render(component: ExtensionRows): string[] {
 	return component.render(WIDTH).map(row => Bun.stripANSI(row));
+}
+
+/** The text of a task-card view's spans. */
+function spanText(spans: ReadonlyArray<{ t: string }>): string {
+	return spans.map(span => span.t).join("");
 }
 
 /** Badges render in the theme's bracket glyphs, not ASCII `[]`. */
 function badgeText(label: string): string {
-	return `${theme.format.bracketLeft}${label}${theme.format.bracketRight}`;
+	return `${theme.symbols.symbol("format.bracketLeft")}${label}${theme.symbols.symbol("format.bracketRight")}`;
 }
 
 async function addIssue(overrides: {
@@ -196,12 +200,12 @@ describe("issues render: subagent filed issues", () => {
 		const first = await addIssue({ title: "Critical data loss", severity: "critical", category: "correctness" });
 		const second = await addIssue({ title: "Minor nit", severity: "low", category: "style" });
 
-		const inline = render(renderFiledIssueInline(first, theme)).join("\n");
+		const inline = spanText(renderFiledIssueInline(first, theme));
 		expect(inline).toContain("#1 Critical data loss");
 		expect(inline).toContain(badgeText("critical"));
 
-		// The parent task card only flattens `Text`/`Container` subprocess output.
-		const final = render(renderFiledIssuesFinal([second, first], theme, false)).join("\n");
+		// The parent task card draws the subprocess view's spans, rows joined by newlines.
+		const final = spanText(renderFiledIssuesFinal([second, first], theme, false));
 		expect(final).toContain("2 issues");
 		expect(final).toContain("Critical data loss");
 		expect(final).toContain("Minor nit");

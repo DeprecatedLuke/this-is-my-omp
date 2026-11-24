@@ -9,7 +9,7 @@
  * /knowledge compact [<goal>] [--model ...]
  * ```
  */
-import type { AutocompleteItem } from "@oh-my-pi/pi-tui";
+import type { AutocompleteItem } from "@oh-my-pi/pi-coding-agent/autocomplete/autocomplete";
 
 export type KnowledgeSubcommand = "save" | "build" | "update" | "compact";
 

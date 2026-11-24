@@ -220,6 +220,8 @@ async function commitSingleRepo(repo: DirtyRepo, options: CheckpointCommitOption
 		options.modelRegistry,
 		options.settings,
 		options.sessionId,
+		undefined,
+		undefined,
 		options.redaction,
 	);
 	if (!message) {

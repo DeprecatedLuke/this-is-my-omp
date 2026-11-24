@@ -25,17 +25,16 @@ async function startTui(root: string, focusIssue: number | undefined): Promise<v
 	const [{ Settings, settings }, modes, { initTheme }, { runBoard }] = await Promise.all([
 		import("@oh-my-pi/pi-coding-agent/config/settings"),
 		import("@oh-my-pi/pi-coding-agent/modes/settings"),
-		import("@oh-my-pi/pi-tui/theme"),
+		import("@oh-my-pi/pi-coding-agent/ui/theme/service"),
 		import("./board"),
 	]);
 	await Settings.init({ cwd: root });
-	await initTheme(
-		false,
-		modes.cfgSymbolPreset.get(settings),
-		modes.cfgColorBlindMode.get(settings),
-		modes.cfgThemeDark.get(settings),
-		modes.cfgThemeLight.get(settings),
-	);
+	initTheme({
+		symbolPreset: modes.cfgSymbolPreset.get(settings),
+		colorBlindMode: modes.cfgColorBlindMode.get(settings),
+		dark: modes.cfgThemeDark.get(settings),
+		light: modes.cfgThemeLight.get(settings),
+	});
 	await runBoard({ root, focusIssue });
 }
 

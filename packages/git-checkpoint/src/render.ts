@@ -71,11 +71,13 @@ function dirtyRows(dirty: readonly DirtyRepo[], expanded: boolean, theme: Theme)
 function entryRow(entry: CheckpointRepoEntry, expanded: boolean, theme: Theme): string {
 	const label = theme.fg("accent", pathLabel(entry.label));
 	const status = theme.fg(statusTone(entry.status), entry.status);
-	const badgeText = `${theme.format.bracketLeft}${status}${theme.format.bracketRight}`;
+	const left = theme.symbols.symbol("format.bracketLeft");
+	const right = theme.symbols.symbol("format.bracketRight");
+	const badgeText = `${left}${status}${right}`;
 	if (entry.status === "committed") {
 		const facts = [entry.sha ?? "unknown", pluralFiles(entry.filesChanged)]
 			.map(fact => theme.fg("dim", fact))
-			.join(theme.sep.dot);
+			.join(theme.symbols.symbol("sep.dot"));
 		const subject = commitSubject(entry.message);
 		const rest = expanded && entry.message && entry.message.trim() !== subject ? entry.message.trim() : subject;
 		const shown = rest === undefined ? "" : ` ${theme.fg("muted", sanitize(rest))}`;

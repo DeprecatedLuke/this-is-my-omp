@@ -6,7 +6,7 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
-import { type Component, sanitize } from "@this-is-my-omp/render";
+import { type ExtensionRows, sanitize } from "@this-is-my-omp/render";
 import type { CheckpointRepoEntry, DirtyRepo } from "../src/checkpoint";
 import { renderCheckpointCall, renderCheckpointResult } from "../src/render";
 import type { GitCheckpointToolDetails } from "../src/tool";
@@ -14,7 +14,7 @@ import type { GitCheckpointToolDetails } from "../src/tool";
 const theme = loadThemeSync("dark");
 
 /** One rendered frame as plain text, so assertions read like the terminal output. */
-function text(component: Component, width = 100): string {
+function text(component: ExtensionRows, width = 100): string {
 	// `sanitize` strips the SGR styling the theme emits and keeps line structure.
 	return sanitize(component.render(width).join("\n"));
 }

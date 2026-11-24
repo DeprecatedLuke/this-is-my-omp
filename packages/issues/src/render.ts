@@ -8,13 +8,12 @@
  */
 import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import type { ToolRenderResultOptions } from "@oh-my-pi/pi-coding-agent";
-import { type Component, Text } from "@oh-my-pi/pi-tui";
-import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import {
 	type Badge,
 	badge,
 	collapsedList,
+	type ExtensionRows,
 	errorCard,
 	headerLine,
 	inline,
@@ -22,6 +21,7 @@ import {
 	lines,
 	severityTone,
 	statusTone,
+	type Theme,
 	type Tone,
 	toolCard,
 	toolHeader,
@@ -72,7 +72,7 @@ function stageBadge(theme: Theme, stage: IssueStage | "none" | undefined): strin
 function transitionRow(theme: Theme, details: IssuesToolDetails): string {
 	const next = statusBadge(theme, details.status ?? (details.archived ? "fixed" : "open")) ?? "";
 	if (details.previousStatus === undefined) return next;
-	const arrow = theme.fg("dim", theme.symbol("key.right"));
+	const arrow = theme.fg("dim", theme.symbols.symbol("key.right"));
 	return `${statusBadge(theme, details.previousStatus)} ${arrow} ${next}`;
 }
 
@@ -112,7 +112,7 @@ function filterMeta(filters: IssueFilters): string[] {
 }
 
 /** Call row: operation badge, the subject the op names, then its filters. */
-export function renderIssuesCall(args: unknown, options: ToolRenderResultOptions, theme: Theme): Component {
+export function renderIssuesCall(args: unknown, options: ToolRenderResultOptions, theme: Theme): ExtensionRows {
 	const op = opOf(args);
 	const record = isRecord(args) ? args : {};
 	let title = "";
@@ -122,7 +122,7 @@ export function renderIssuesCall(args: unknown, options: ToolRenderResultOptions
 		title = `#${record.id}`;
 	} else if (op === "stage" && typeof record.id === "number") {
 		const next = typeof record.stage === "string" ? record.stage : "?";
-		title = `#${record.id} ${theme.symbol("key.right")} ${next}`;
+		title = `#${record.id} ${theme.symbols.symbol("key.right")} ${next}`;
 	} else if (op === "list") {
 		title = filterMeta({
 			category: typeof record.category === "string" ? record.category : undefined,
@@ -143,7 +143,7 @@ export function renderIssuesCall(args: unknown, options: ToolRenderResultOptions
 }
 
 /** `add` result: the new issue as a card — id, badges, category, location, URL. */
-function addCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): Component {
+function addCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): ExtensionRows {
 	const badges: Badge[] = [];
 	if (details.severity) badges.push({ text: details.severity, tone: severityTone(details.severity) });
 	if (details.status) badges.push({ text: details.status, tone: statusTone(details.status) });
@@ -158,7 +158,7 @@ function addCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): C
 	if (expanded && rows.length > 0) body.push(...keyValueRows(theme, rows));
 	if (!expanded) {
 		const head = rows.slice(0, 2).map(([key, value]) => `${theme.fg("dim", key)} ${inline(value)}`);
-		if (head.length > 0) body.push(head.join(theme.fg("dim", theme.sep.dot)));
+		if (head.length > 0) body.push(head.join(theme.fg("dim", theme.symbols.symbol("sep.dot"))));
 	}
 	return toolCard(theme, {
 		header: {
@@ -173,7 +173,7 @@ function addCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): C
 }
 
 /** `archive`/`unarchive` result: where the issue was and where it is now. */
-function moveCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): Component {
+function moveCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): ExtensionRows {
 	const rows: Array<readonly [string, string]> = [];
 	if (details.category) rows.push(["category", details.category]);
 	if (details.location) rows.push(["location", details.location]);
@@ -192,11 +192,11 @@ function moveCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): 
 }
 
 /** `stage` result: the board column the issue left, then the one it landed in. */
-function stageCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): Component {
+function stageCard(theme: Theme, details: IssuesToolDetails, expanded: boolean): ExtensionRows {
 	const next = details.stage;
 	const body: string[] = [];
 	if (details.previousStage !== undefined) {
-		const arrow = theme.fg("dim", theme.symbol("key.right"));
+		const arrow = theme.fg("dim", theme.symbols.symbol("key.right"));
 		body.push(`${stageBadge(theme, details.previousStage)} ${arrow} ${stageBadge(theme, next ?? "none")}`);
 	}
 	// The `needs` text is the point of a hand-off, so it rides collapsed too.
@@ -215,7 +215,7 @@ function stageCard(theme: Theme, details: IssuesToolDetails, expanded: boolean):
 }
 
 /** `list` result: severity-sorted rows, collapsed with a counted footer. */
-function listView(theme: Theme, details: IssuesToolDetails, expanded: boolean): Component {
+function listView(theme: Theme, details: IssuesToolDetails, expanded: boolean): ExtensionRows {
 	const summaries = sortForDisplay(details.listing ?? []);
 	const header = toolHeader(theme, {
 		tool: TOOL_LABEL,
@@ -240,7 +240,7 @@ export function renderIssuesResult(
 	options: ToolRenderResultOptions,
 	theme: Theme,
 	_args?: unknown,
-): Component {
+): ExtensionRows {
 	const details = result.details;
 	if (result.isError === true || details === undefined || details.error !== undefined) {
 		const text = result.content.find(part => part.type === "text");
@@ -272,7 +272,7 @@ export function renderRepliesMessage(
 	message: { details?: unknown },
 	options: { expanded: boolean },
 	theme: Theme,
-): Component | undefined {
+): ExtensionRows | undefined {
 	const details = message.details as RepliesDetails | undefined;
 	if (details === undefined) return undefined;
 	// A prompt that also listed the issues waiting on the user carries both, so
@@ -314,7 +314,7 @@ export function renderNeedsMessage(
 	message: { details?: unknown },
 	options: { expanded: boolean },
 	theme: Theme,
-): Component | undefined {
+): ExtensionRows | undefined {
 	const details = message.details as NeedsDetails | undefined;
 	if (details === undefined || details.issues.length === 0) return undefined;
 	if (options.expanded) return undefined;
@@ -333,28 +333,56 @@ export function renderNeedsMessage(
 	});
 }
 
+/** One styled run of a task-card text: `s` is a theme color token. */
+interface Span {
+	t: string;
+	s?: string;
+}
+
+/** `parts` joined by single spaces. */
+function joinSpans(parts: readonly (Span | undefined)[]): Span[] {
+	const out: Span[] = [];
+	for (const part of parts) {
+		if (part === undefined || part.t.length === 0) continue;
+		if (out.length > 0) out.push({ t: " " });
+		out.push(part);
+	}
+	return out;
+}
+
+function badgeSpan(theme: Theme, text: string, tone: Tone): Span {
+	const left = theme.symbols.symbol("format.bracketLeft");
+	const right = theme.symbols.symbol("format.bracketRight");
+	return { t: `${left}${inline(text)}${right}`, s: tone };
+}
+
+/** One listing row of a subagent's filed issue: {@link listingRow} as styled spans. */
+function listingSpans(theme: Theme, summary: IssueSummary): Span[] {
+	const scope = `${summary.category}${summary.archived ? " · archived" : ""}`;
+	return joinSpans([
+		summary.severity ? badgeSpan(theme, summary.severity, severityTone(summary.severity)) : { t: "[–]", s: "dim" },
+		{ t: `#${summary.id}`, s: "accent" },
+		{ t: inline(summary.title) },
+		summary.status ? badgeSpan(theme, summary.status, statusTone(summary.status)) : undefined,
+		{ t: `${scope} · issues://${summary.filename}`, s: "dim" },
+	]);
+}
+
 /**
  * Inline row for an `issues add` event streamed by a subagent.
  *
- * The parent task card only understands `Text`/`Container` subprocess output,
- * so these two renderers build styled strings rather than kit components.
+ * The parent task card draws subprocess output as styled spans, so these two
+ * renderers return spans rather than kit rows.
  */
-export function renderFiledIssueInline(data: IssuesToolDetails, theme: Theme): Component {
-	const severity = severityBadge(theme, data.severity);
+export function renderFiledIssueInline(data: IssuesToolDetails, theme: Theme): Span[] {
 	const url = data.url ?? `issues://${data.filename ?? "?"}`;
-	return new Text(
-		[
-			theme.fg("success", theme.status.success),
-			severity ?? "",
-			theme.fg("accent", `#${data.id ?? "?"}`),
-			inline(data.title ?? "(untitled)"),
-			theme.fg("dim", url),
-		]
-			.filter(part => part.length > 0)
-			.join(" "),
-		0,
-		0,
-	);
+	return joinSpans([
+		{ t: theme.symbols.symbol("status.success"), s: "success" },
+		data.severity ? badgeSpan(theme, data.severity, severityTone(data.severity)) : undefined,
+		{ t: `#${data.id ?? "?"}`, s: "accent" },
+		{ t: inline(data.title ?? "(untitled)") },
+		{ t: url, s: "dim" },
+	]);
 }
 
 /** Accumulated filed issues under a finished task card. */
@@ -362,8 +390,8 @@ export function renderFiledIssuesFinal(
 	additions: readonly IssuesToolDetails[],
 	theme: Theme,
 	expanded: boolean,
-): Component {
-	if (additions.length === 0) return new Text("", 0, 0);
+): Span[] {
+	if (additions.length === 0) return [];
 	const summaries = sortForDisplay(
 		additions.map(
 			(data): IssueSummary => ({
@@ -377,19 +405,28 @@ export function renderFiledIssuesFinal(
 			}),
 		),
 	);
-	const header = toolHeader(theme, {
-		tool: "Filed issues",
-		icon: "success",
-		title: `${additions.length} ${additions.length === 1 ? "issue" : "issues"}`,
-	});
-	const rows = [
-		header,
-		...collapsedList(summaries, summary => listingRow(theme, summary), {
-			expanded,
-			limit: 5,
-			noun: "issue",
-			theme,
-		}),
+	const limit = 5;
+	const shown = expanded ? summaries.length : Math.min(limit, summaries.length);
+	const hidden = summaries.length - shown;
+	const tree = (key: "branch" | "last"): Span => ({ t: theme.symbols.symbol(`tree.${key}`), s: "dim" });
+	const out: Span[] = [
+		{ t: theme.symbols.symbol("status.success"), s: "success" },
+		{ t: " " },
+		{ t: "Filed issues", s: "accent" },
+		{ t: ": " },
+		{ t: `${additions.length} ${additions.length === 1 ? "issue" : "issues"}`, s: "muted" },
 	];
-	return new Text(rows.join("\n"), 0, 0);
+	for (let i = 0; i < shown; i++) {
+		out.push({ t: "\n" }, tree(i === shown - 1 && hidden === 0 ? "last" : "branch"), { t: " " });
+		out.push(...listingSpans(theme, summaries[i]!));
+	}
+	if (hidden > 0) {
+		out.push(
+			{ t: "\n" },
+			tree("last"),
+			{ t: " " },
+			{ t: `… ${hidden} more ${hidden === 1 ? "issue" : "issues"}`, s: "dim" },
+		);
+	}
+	return out;
 }

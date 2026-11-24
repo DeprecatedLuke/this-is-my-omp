@@ -225,6 +225,8 @@ describe("KnowledgeProtocolHandler spec and prompt", () => {
 			ruleCount: 0,
 			securityEnabled: false,
 			settingsApproval: false,
+			outReplies: false,
+			subagent: false,
 		});
 		expect(doc).toContain("`knowledge://`: project knowledge notes under `.omp/knowledge`");
 		expect(doc).toContain("knowledge://<category>/<topic>.md");

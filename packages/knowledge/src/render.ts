@@ -4,14 +4,15 @@
  * carries this card is stripped from provider requests by the plugin's
  * `context` handler, so only the human sees it.
  */
-import type { Component, Theme } from "@oh-my-pi/pi-tui";
 import {
 	type Badge,
 	badge,
 	collapsedList,
+	type ExtensionRows,
 	errorCard,
 	inline,
 	sanitize,
+	type Theme,
 	type Tone,
 	toolCard,
 } from "@this-is-my-omp/render";
@@ -143,7 +144,7 @@ export function renderKnowledgePassMessage(
 	message: { details?: unknown },
 	options: { expanded: boolean },
 	theme: Theme,
-): Component | undefined {
+): ExtensionRows | undefined {
 	const details = message.details as KnowledgePassDetails | undefined;
 	if (!details) return undefined;
 	if (details.status === "failed" && details.error) {
