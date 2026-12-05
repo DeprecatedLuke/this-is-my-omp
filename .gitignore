@@ -1,2 +1,8 @@
 node_modules/
 .omp-host
+
+# model redaction dictionaries (secrets)
+redactions/*.yml
+
+# personal system prompts
+prompts/
