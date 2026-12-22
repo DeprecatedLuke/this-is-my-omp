@@ -125,6 +125,31 @@ describe("git checkpoint", () => {
 		expect((await dirtyRepos(root)).map(repo => repo.label)).toEqual(["."]);
 	});
 
+	it("runs the repo's message hooks on a cleaned message that ends its last line", async () => {
+		const { root, nested } = await createDirtyMonorepo();
+		await runGit(nested, ["config", "core.hooksPath", ".git/hooks"]);
+		for (const [name, line] of [
+			["prepare-commit-msg", "Ticket: T-1"],
+			["commit-msg", "Change-Id: I1"],
+		]) {
+			await fs.writeFile(
+				path.join(nested, ".git", "hooks", name!),
+				`#!/bin/sh\nprintf '%s\\n' '${line}' >> "$1"\n`,
+				{ mode: 0o755 },
+			);
+		}
+		const { selected } = selectDirtyRepos(root, await dirtyRepos(root), ["packages/lib"]);
+		const options = commitOptions(root);
+		vi.spyOn(commitMessageGenerator, "generateCommitMessage").mockResolvedValue("test: subject  \n\n\n\nbody");
+
+		const entries = await commitCheckpointRepos(selected, options);
+
+		expect(entries.map(entry => entry.status)).toEqual(["committed"]);
+		expect(await runGit(nested, ["log", "-1", "--format=%B"])).toBe(
+			"test: subject\n\nbody\nTicket: T-1\nChange-Id: I1",
+		);
+	});
+
 	it("commits a root repo whose unlinked nested repo is gitignored", async () => {
 		// Regression: naming a gitignored nested repo in a `:(exclude)` pathspec makes
 		// `git add` die ("The following paths are ignored by one of your .gitignore files").
@@ -144,6 +169,40 @@ describe("git checkpoint", () => {
 		expect(await runGit(nested, ["log", "-1", "--format=%s"])).toBe("test: checkpoint changes");
 		// The gitignored nested repo is never staged into the parent as an embedded gitlink.
 		expect((await runGit(root, ["ls-files"])).split("\n")).not.toContain("packages/lib");
+	});
+
+	it("stages deletions, renames and submodule moves but not an unlinked nested repo or ignored files", async () => {
+		const { root, nested } = await createDirtyMonorepo();
+		const submodule = path.join(root, "vendor", "dep");
+		await initGitRepo(submodule);
+		await fs.writeFile(path.join(root, "old name.txt"), "one line\nanother line\nthird line\n");
+		await fs.writeFile(path.join(root, ".gitignore"), "ignored/\n");
+		await fs.writeFile(
+			path.join(root, ".gitmodules"),
+			'[submodule "vendor/dep"]\n\tpath = vendor/dep\n\turl = ../dep\n',
+		);
+		await runGit(root, ["add", "old name.txt", ".gitignore", ".gitmodules", "vendor/dep"]);
+		await runGit(root, ["commit", "-m", "add submodule"]);
+		await fs.writeFile(path.join(submodule, "tracked.txt"), "moved\n");
+		await runGit(submodule, ["commit", "-am", "move"]);
+		await runGit(root, ["mv", "old name.txt", "new name.txt"]);
+		await fs.rm(path.join(root, "tracked.txt"));
+		await fs.mkdir(path.join(root, "ignored"));
+		await fs.writeFile(path.join(root, "ignored", "local.txt"), "local\n");
+		const { selected } = selectDirtyRepos(root, await dirtyRepos(root), ["."]);
+
+		const entries = await commitCheckpointRepos(selected, commitOptions(root));
+
+		expect(entries.map(entry => [entry.label, entry.status])).toEqual([[".", "committed"]]);
+		const committed = await runGit(root, ["show", "--no-renames", "--name-status", "--format=", "HEAD"]);
+		expect(committed.split("\n").sort()).toEqual([
+			"A\tnew name.txt",
+			"D\told name.txt",
+			"D\ttracked.txt",
+			"M\tvendor/dep",
+		]);
+		expect(await runGit(nested, ["log", "-1", "--format=%s"])).toBe("initial");
+		expect((await dirtyRepos(root)).map(repo => repo.label)).toEqual(["packages/lib"]);
 	});
 
 	it("redacts project secrets from the diff sent for the message and commits the real value", async () => {
@@ -174,7 +233,7 @@ describe("git checkpoint", () => {
 		setAgentDir(agentDir);
 		try {
 			const settings = Settings.isolated({
-				"secrets.enabled": true,
+				"secrets.enabled": "on",
 				modelRoles: { smol: `${model.provider}/${model.id}` },
 			});
 			const { selected } = selectDirtyRepos(root, await dirtyRepos(root), ["."]);

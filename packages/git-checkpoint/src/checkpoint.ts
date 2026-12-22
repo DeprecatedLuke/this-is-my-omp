@@ -12,12 +12,13 @@ import type { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-regis
 import type { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { detectGitRepos, discoverNestedGitRepos, formatRepoLabel } from "@oh-my-pi/pi-coding-agent/patches";
 import { buildSecretObfuscator } from "@oh-my-pi/pi-coding-agent/secrets";
-import { cfgSecretsEnabled } from "@oh-my-pi/pi-coding-agent/secrets/settings";
+import { cfgSecretsEnabled, isSecretsScannerEnabled } from "@oh-my-pi/pi-coding-agent/secrets/settings";
 import {
 	type CommitMessageRedactionOptions,
 	generateCommitMessage,
 } from "@oh-my-pi/pi-coding-agent/utils/commit-message-generator";
-import * as git from "@oh-my-pi/pi-coding-agent/utils/git";
+import { commitLikeGit } from "@oh-my-pi/pi-coding-agent/utils/git-commit";
+import * as vcs from "@oh-my-pi/pi-natives/vcs";
 
 /** A repository with uncommitted changes, as reported by {@link dirtyRepos}. */
 export interface DirtyRepo {
@@ -60,33 +61,32 @@ export type CheckpointStageResult =
 	| { stage: "unmatched"; unmatched: string[]; dirty: DirtyRepo[] }
 	| { stage: "committed"; dirty: DirtyRepo[]; entries: CheckpointRepoEntry[] };
 
-/**
- * Build git pathspecs that exclude nested repositories from a parent repo's
- * staging/status so a dirty child is never staged or counted as part of its parent.
- *
- * Only NON-gitignored nested repos are named. A gitignored nested repo is already
- * invisible to `git add`/`git status` (the ignore rules skip its tree), so it needs no
- * exclude — and naming a gitignored path in a `:(exclude)` pathspec makes `git add` die
- * ("The following paths are ignored by one of your .gitignore files"), which otherwise
- * fails the whole checkpoint in a monorepo that gitignores its unlinked nested repos.
- * Returns an empty array when nothing needs excluding (caller then stages everything via
- * `git add -A`, which honors .gitignore).
- */
-async function excludeNestedPathspecs(repoRoot: string, nestedRepoPaths: readonly string[]): Promise<string[]> {
-	const relatives = nestedRepoPaths
-		.map(nestedPath => path.relative(repoRoot, nestedPath).replaceAll("\\", "/"))
-		.filter(relativePath => relativePath.length > 0);
-	if (relatives.length === 0) return [];
-	const ignored = await git.checkIgnore(repoRoot, relatives);
-	const excludes = relatives.filter(relativePath => !ignored.has(relativePath));
-	return excludes.length > 0 ? [":/", ...excludes.map(relativePath => `:(exclude)${relativePath}`)] : [];
+/** One changed file of a repo; a renamed file also names where it came from. */
+interface ChangedPath {
+	path: string;
+	from?: string;
 }
 
-/** Path column of one porcelain-v1 status line (`XY path` or `XY old -> new`). */
-function statusPath(line: string): string {
-	const entry = line.slice(3);
-	const arrow = entry.indexOf(" -> ");
-	return arrow === -1 ? entry : entry.slice(arrow + 4);
+/**
+ * Changed and untracked files of `repoPath`, leaving out the nested repositories inside
+ * it: each is checkpointed on its own and must never be staged into its parent as a
+ * gitlink. Gitignored files are not listed.
+ */
+async function changedPaths(repoPath: string, nestedRepoPaths: readonly string[]): Promise<ChangedPath[]> {
+	const nested = nestedRepoPaths.map(nestedPath => path.relative(repoPath, nestedPath).replaceAll("\\", "/"));
+	const status = await vcs.requireGit(repoPath).statusPorcelain({ untracked: "all", nulTerminated: true });
+	const fields = status.split("\0");
+	const changes: ChangedPath[] = [];
+	for (let index = 0; index < fields.length; index++) {
+		// `XY path`; a rename or copy is followed by a field holding its old path.
+		const field = fields[index]!;
+		if (field.length < 4) continue;
+		const from = /[RC]/.test(field.slice(0, 2)) ? fields[++index] : undefined;
+		const file = field.slice(3);
+		if (nested.some(dir => file === dir || file.startsWith(`${dir}/`))) continue;
+		changes.push({ path: file, from });
+	}
+	return changes;
 }
 
 /**
@@ -98,24 +98,18 @@ function statusPath(line: string): string {
 export async function dirtyRepos(cwd: string): Promise<DirtyRepo[]> {
 	const detected = await detectGitRepos(cwd);
 	if (!detected) return [];
-	const { root, repos: allRepos } = detected;
-	const rootPathspecs = await excludeNestedPathspecs(root, allRepos.slice(1));
-	const statuses = await Promise.all(
-		allRepos.map(async repoPath => ({
-			repoPath,
-			status: await git.status(repoPath, {
-				porcelainV1: true,
-				untrackedFiles: "all",
-				...(repoPath === root && rootPathspecs.length > 0 ? { pathspecs: rootPathspecs } : {}),
-			}),
-		})),
-	);
+	const { repos: allRepos } = detected;
 	const dirty: DirtyRepo[] = [];
-	for (const { repoPath, status } of statuses) {
-		const files = status
-			.split("\n")
-			.filter(line => line.trim().length > 0)
-			.map(statusPath);
+	const changes = await Promise.all(
+		allRepos.map(repoPath =>
+			changedPaths(
+				repoPath,
+				allRepos.filter(other => other !== repoPath),
+			),
+		),
+	);
+	for (const [index, repoPath] of allRepos.entries()) {
+		const files = changes[index]!.map(change => change.path);
 		if (files.length === 0) continue;
 		dirty.push({ repoPath, label: formatRepoLabel(cwd, repoPath), changedFiles: files.length, files });
 	}
@@ -160,9 +154,13 @@ export async function commitCheckpointRepos(
 	// Callers may pass a live session redactor; otherwise build one here so no caller
 	// ever ships a diff with configured secrets to the message model.
 	const obfuscator =
-		options.redaction || !cfgSecretsEnabled.get(options.settings)
+		options.redaction || !isSecretsScannerEnabled(cfgSecretsEnabled.get(options.settings))
 			? undefined
-			: await buildSecretObfuscator(options.cwd, options.settings.getAgentDir());
+			: await buildSecretObfuscator({
+					cwd: options.cwd,
+					agentDir: options.settings.getAgentDir(),
+					includeScanner: true,
+				});
 	const redaction =
 		options.redaction ??
 		(obfuscator
@@ -207,14 +205,17 @@ export async function runCheckpointStage(
 
 async function commitSingleRepo(repo: DirtyRepo, options: CheckpointCommitOptions): Promise<CheckpointRepoEntry> {
 	const { repoPath, label } = repo;
-	const nestedRepos = await discoverNestedGitRepos(repoPath);
-	const stagePathspecs = await excludeNestedPathspecs(repoPath, nestedRepos);
-	await git.stage.files(repoPath, stagePathspecs);
-	const stagedFiles = await git.diff.changedFiles(repoPath, { cached: true });
+	const repository = vcs.requireGit(repoPath);
+	const changes = await changedPaths(repoPath, await discoverNestedGitRepos(repoPath));
+	// `stageFiles` takes an empty list to mean every change, nested repos included.
+	if (changes.length > 0) {
+		await repository.stageFiles(changes.flatMap(({ path: file, from }) => (from ? [file, from] : [file])));
+	}
+	const stagedFiles = await repository.changedFiles({ cached: true });
 	if (stagedFiles.length === 0) {
 		return { repoPath, label, status: "skipped", filesChanged: 0, reason: "no-changes" };
 	}
-	const diff = await git.diff(repoPath, { cached: true });
+	const diff = await repository.diffText({ cached: true });
 	const message = await generateCommitMessage(
 		diff,
 		options.modelRegistry,
@@ -227,8 +228,10 @@ async function commitSingleRepo(repo: DirtyRepo, options: CheckpointCommitOption
 	if (!message) {
 		throw new Error("Could not generate a commit message.");
 	}
-	await git.commit(repoPath, message);
-	const sha = (await git.head.short(repoPath)) ?? undefined;
+	const commit = await commitLikeGit(repository, message, {
+		hookSession: { PI_SESSION_ID: options.sessionId ?? "" },
+	});
+	const sha = commit.slice(0, 7);
 	return { repoPath, label, status: "committed", sha, filesChanged: stagedFiles.length, message };
 }
 
