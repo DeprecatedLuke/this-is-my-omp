@@ -1,7 +1,9 @@
 import * as path from "node:path";
 import { detectGitRepos } from "@oh-my-pi/pi-coding-agent/patches/repos";
 import { toPosixPath } from "@oh-my-pi/pi-coding-agent/patches/utils";
-import * as git from "@oh-my-pi/pi-coding-agent/utils/git";
+import { commitLikeGit } from "@oh-my-pi/pi-coding-agent/utils/git-commit";
+import { withRepoLock } from "@oh-my-pi/pi-coding-agent/utils/repo-lock";
+import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { logger } from "@oh-my-pi/pi-utils";
 
 const COMMIT_SUBJECT = "chore(knowledge): update .omp/knowledge";
@@ -45,12 +47,13 @@ export async function commitKnowledgeFiles(
 		// forward-slashed so git accepts it on every platform.
 		const rel = toPosixPath(path.relative(root, path.join(cwd, ".omp", "knowledge")));
 
-		return await git.withRepoLock(
+		const repository = vcs.requireGit(root);
+		return await withRepoLock(
 			root,
 			async (): Promise<CommitKnowledgeResult> => {
-				// Stage ONLY the knowledge subtree — never `git add -A`.
-				await git.stage.files(root, [rel], signal);
-				if (!(await git.diff.has(root, { cached: true, files: [rel], signal }))) {
+				// Stage ONLY the knowledge subtree — never every change.
+				await repository.stageFiles([rel], signal);
+				if (!(await repository.hasDiff({ cached: true, files: [rel] }, signal))) {
 					logger.debug("commitKnowledgeFiles: knowledge subtree is clean", { root, rel });
 					return { committed: false, reason: "clean" };
 				}
@@ -58,8 +61,7 @@ export async function commitKnowledgeFiles(
 				const message = sourceTitle ? `${COMMIT_SUBJECT}\n\nSource: ${sourceTitle}` : COMMIT_SUBJECT;
 				// Pathspec on `commit` commits only these paths, leaving any other
 				// staged/unstaged changes out of the commit and untouched.
-				await git.commit(root, message, { files: [rel], signal });
-				const sha = (await git.head.short(root, undefined, signal)) ?? undefined;
+				const sha = (await commitLikeGit(repository, message, { files: [rel] }, signal)).slice(0, 7);
 				logger.debug("commitKnowledgeFiles: committed knowledge subtree", { root, rel, sha });
 				return { committed: true, sha };
 			},

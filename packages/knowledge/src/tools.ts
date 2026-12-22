@@ -8,7 +8,11 @@ import type { AgentOptions } from "@oh-my-pi/pi-agent-core";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { EditTool } from "@oh-my-pi/pi-coding-agent/edit";
 import { buildSecretObfuscator, type SecretObfuscator } from "@oh-my-pi/pi-coding-agent/secrets";
-import { cfgSecretsEnabled } from "@oh-my-pi/pi-coding-agent/secrets/settings";
+import {
+	cfgSecretsEnabled,
+	cfgSecretsModelFiles,
+	isSecretsScannerEnabled,
+} from "@oh-my-pi/pi-coding-agent/secrets/settings";
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { BashTool } from "@oh-my-pi/pi-coding-agent/tools/bash";
 import { GlobTool } from "@oh-my-pi/pi-coding-agent/tools/glob";
@@ -83,14 +87,21 @@ export const MAINTENANCE_TOOLS = [...NOTE_TOOLS, "grep", "glob", "bash"] as cons
 /**
  * Outbound secret redaction for a pass that runs in this process, mirroring the
  * host's session behavior so a note can never capture a live credential.
- * Undefined when secret handling is off or nothing is configured.
+ * Undefined when secret scanning is off or nothing is configured; throws when the
+ * secrets cannot be loaded, so a pass never runs unredacted.
  */
-export async function buildPassObfuscator(cwd: string, settings: Settings): Promise<SecretObfuscator | undefined> {
-	if (!cfgSecretsEnabled.get(settings)) return undefined;
-	try {
-		const obfuscator = await buildSecretObfuscator(cwd, getAgentDir());
-		return obfuscator?.obfuscates() ? obfuscator : undefined;
-	} catch {
-		return undefined;
-	}
+export async function buildPassObfuscator(
+	cwd: string,
+	settings: Settings,
+	model: { provider: string; id: string },
+): Promise<SecretObfuscator | undefined> {
+	if (!isSecretsScannerEnabled(cfgSecretsEnabled.get(settings))) return undefined;
+	const obfuscator = await buildSecretObfuscator({
+		cwd,
+		agentDir: getAgentDir(),
+		includeScanner: true,
+		modelFiles: cfgSecretsModelFiles.get(settings),
+	});
+	const forModel = obfuscator?.forModel(model);
+	return forModel?.obfuscates() ? forModel : undefined;
 }

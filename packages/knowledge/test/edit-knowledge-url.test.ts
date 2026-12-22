@@ -53,7 +53,7 @@ describe("edit tool knowledge:// support", () => {
 	});
 
 	beforeEach(async () => {
-		// Pin to the default (hashline) edit mode regardless of the host env.
+		// The host env must not override the edit format the tests pass.
 		savedEditVariant = Bun.env.PI_EDIT_VARIANT;
 		delete Bun.env.PI_EDIT_VARIANT;
 		InternalUrlRouter.resetForTests();
@@ -77,8 +77,7 @@ describe("edit tool knowledge:// support", () => {
 	}
 
 	it("rewrites a knowledge file through the knowledge:// URL handler", async () => {
-		const tool = new EditTool(createSession(tempDir));
-		expect(tool.mode).toBe("hashline");
+		const tool = new EditTool(createSession(tempDir), "hashline");
 
 		const result = await tool.execute("call-1", { input: await buildEditInput() });
 
@@ -123,7 +122,7 @@ describe("edit tool knowledge:// support", () => {
 		const tag = computeFileHash(before);
 		const input = `[knowledge://escaped/${path.basename(outsidePath)}#${tag}]\nPUT 7.=7:\n+- Must not edit outside knowledge root.`;
 
-		const result = await new EditTool(createSession(tempDir)).execute("call-escape", { input });
+		const result = await new EditTool(createSession(tempDir), "hashline").execute("call-escape", { input });
 
 		expect(result.isError).toBe(true);
 		expect(resultText(result)).toContain("knowledge:// URL escapes knowledge root");
@@ -131,7 +130,7 @@ describe("edit tool knowledge:// support", () => {
 	});
 
 	it("edits a knowledge file via its filesystem path under .omp/knowledge", async () => {
-		const tool = new EditTool(createSession(tempDir));
+		const tool = new EditTool(createSession(tempDir), "hashline");
 		const relPath = path.join(".omp", "knowledge", ...KNOWLEDGE_FILE.split("/"));
 		const tag = computeFileHash(await Bun.file(knowledgeAbsPath(tempDir)).text());
 		const input = `[${relPath}#${tag}]\nPUT 7.=7:\n+- Edited durable fact.`;
@@ -150,7 +149,7 @@ describe("edit tool knowledge:// support", () => {
 		const tag = computeFileHash(await Bun.file(filePath).text());
 		const input = `[${filePath}#${tag}]\nPUT 3.=3:\n+- changed me`;
 
-		const result = await new EditTool(createSession(tempDir)).execute("call-plain", { input });
+		const result = await new EditTool(createSession(tempDir), "hashline").execute("call-plain", { input });
 
 		expect(resultText(result)).toContain("[plain.md#");
 		const onDisk = await Bun.file(filePath).text();

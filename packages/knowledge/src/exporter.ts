@@ -354,7 +354,7 @@ function createProductionExporter(
 	return async job => {
 		const baseSystemPrompt = await systemPromptForCwd(job.session.cwd);
 		const settings = deps.settings;
-		const obfuscator = await buildPassObfuscator(job.session.cwd, settings);
+		const obfuscator = await buildPassObfuscator(job.session.cwd, settings, model);
 		return await runSessionKnowledgeAgent({
 			cwd: job.session.cwd,
 			sourceTitle: job.sourceTitle,

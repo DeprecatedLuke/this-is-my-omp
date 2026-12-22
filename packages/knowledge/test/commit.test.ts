@@ -74,6 +74,20 @@ describe("commitKnowledgeFiles", () => {
 		expect((await runGit(repo, ["diff", "--name-only"])).split("\n").filter(Boolean)).toEqual(["outside.txt"]);
 	});
 
+	test("commits a deleted note and never adds an ignored knowledge folder", async () => {
+		const repo = await initRepo();
+		await fs.rm(path.join(repo, ".omp", "knowledge", "note.md"));
+
+		expect((await commitKnowledgeFiles(repo, {})).committed).toBe(true);
+		expect(await runGit(repo, ["ls-files"])).toBe("outside.txt");
+
+		await fs.writeFile(path.join(repo, ".git", "info", "exclude"), ".omp/knowledge/\n");
+		await fs.writeFile(path.join(repo, ".omp", "knowledge", "local.md"), "local\n");
+
+		expect((await commitKnowledgeFiles(repo, {})).committed).toBe(false);
+		expect(await runGit(repo, ["ls-files"])).toBe("outside.txt");
+	});
+
 	test("returns reason 'clean' when the knowledge subtree has no changes", async () => {
 		const repo = await initRepo();
 		const headBefore = await runGit(repo, ["rev-parse", "HEAD"]);

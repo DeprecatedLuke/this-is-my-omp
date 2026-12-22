@@ -69,7 +69,7 @@ interface AgentOptionsParts {
 
 async function buildAgentOptions(parts: AgentOptionsParts): Promise<AgentOptions> {
 	const settings = await hostSettings();
-	const obfuscator = await buildPassObfuscator(parts.cwd, settings);
+	const obfuscator = await buildPassObfuscator(parts.cwd, settings, parts.model);
 	return {
 		initialState: {
 			systemPrompt: parts.systemPrompt,
